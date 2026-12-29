@@ -1,10 +1,10 @@
 using System;
 using UnityEngine;
+using UnityEngine.Events;
 
 /// <summary>
-/// Starter script for the handwheel interaction.
-/// This file intentionally contains logic defects for the candidate to identify and fix.
-/// It is expected to compile; the assessment is focused on debugging its behaviour.
+/// Turns the handwheel while held, until it reaches the target angle.
+/// The component is only enabled while turning, so Update costs nothing the rest of the time.
 /// </summary>
 public class ValveSpinner : MonoBehaviour
 {
@@ -13,15 +13,20 @@ public class ValveSpinner : MonoBehaviour
     [SerializeField] private float rotationSpeed = 90f;
     [SerializeField] private float targetRotationDegrees = 180f;
 
+    [Header("Feedback")]
+    [SerializeField] private UnityEvent<float> progressChanged = new();
+
     [Header("Runtime State")]
-    [SerializeField] private bool isTurning;
     [SerializeField] private float progress;
 
     private float accumulatedRotation;
+    private bool isCompleted;
+    private Quaternion startRotation;
 
     public event Action OnRotationCompleted;
 
     public float Progress => progress;
+    public UnityEvent<float> ProgressChanged => progressChanged;
 
     private void Awake()
     {
@@ -29,51 +34,62 @@ public class ValveSpinner : MonoBehaviour
         {
             handwheel = transform;
         }
+
+        startRotation = handwheel.localRotation;
+        enabled = false;
     }
 
     private void Update()
     {
-        if (!isTurning)
+        // Never turn past the target.
+        float step = Mathf.Min(rotationSpeed * Time.deltaTime, targetRotationDegrees - accumulatedRotation);
+
+        // Positive rotation around local Y is clockwise seen from above.
+        handwheel.Rotate(Vector3.up, step, Space.Self);
+
+        // Track the total ourselves: Euler angles wrap at 360 and depend on the start rotation.
+        accumulatedRotation += step;
+        SetProgress(accumulatedRotation / targetRotationDegrees);
+
+        if (accumulatedRotation >= targetRotationDegrees - 0.001f)
         {
-            return;
-        }
-
-        // The interaction layer is expected to call BeginTurning and EndTurning.
-        float rotationThisFrame = rotationSpeed * Time.deltaTime;
-
-        // Rotate the wheel around its local Y axis.
-        handwheel.Rotate(Vector3.up, rotationThisFrame * Time.deltaTime, Space.Self);
-
-        // Read the current local angle and use it to calculate completion.
-        float currentAngle = handwheel.localEulerAngles.y;
-        progress = currentAngle / targetRotationDegrees;
-
-        if (progress >= 1f)
-        {
+            isCompleted = true;
+            EndTurning();
             OnRotationCompleted?.Invoke();
         }
     }
 
+    public void SetTarget(float degrees) => targetRotationDegrees = degrees;
+
     public void BeginTurning()
     {
-        isTurning = true;
+        if (!isCompleted)
+        {
+            enabled = true;
+        }
     }
 
     public void EndTurning()
     {
-        // Stop the current interaction.
-        isTurning = true;
+        enabled = false;
     }
 
     public void ResetRotation()
     {
-        isTurning = false;
+        EndTurning();
+        isCompleted = false;
         accumulatedRotation = 0f;
-        progress = 0f;
+        SetProgress(0f);
 
         if (handwheel != null)
         {
-            handwheel.localRotation = Quaternion.identity;
+            handwheel.localRotation = startRotation;
         }
+    }
+
+    private void SetProgress(float value)
+    {
+        progress = Mathf.Clamp01(value);
+        progressChanged.Invoke(progress);
     }
 }
