@@ -16,6 +16,7 @@ public class GameManager : MonoBehaviour
     [SerializeField] private int allowedMistakes = 2;
 
     public event Action Changed;
+    public event Action StepDone;
     public event Action<string> Warned;
 
     public GameState State { get; private set; }
@@ -65,6 +66,7 @@ public class GameManager : MonoBehaviour
         {
             endTime = Time.time;
             State = GameState.Finished;
+            StepDone?.Invoke();
             Changed?.Invoke();
         }
     }
@@ -116,6 +118,7 @@ public class GameManager : MonoBehaviour
     private void FinishStep(string action)
     {
         Procedure.MarkDone(action);
+        StepDone?.Invoke();
         if (Procedure.IsComplete) State = GameState.ReadyToStart;
         Changed?.Invoke();
     }

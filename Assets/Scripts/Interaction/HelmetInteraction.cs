@@ -11,6 +11,8 @@ public class HelmetInteraction : Interaction
     private Vector3 home;
     private bool isMoving;
 
+    public bool IsMoving => isMoving;
+
     private void Awake() => home = transform.position;
 
     public override void Press(Ray pointer)
